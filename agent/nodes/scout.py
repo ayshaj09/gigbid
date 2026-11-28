@@ -19,14 +19,23 @@ def fingerprint(job: dict) -> str:
     return hashlib.sha256(norm.encode()).hexdigest()[:24]
 
 
-async def scout_saved_searches(port, store, user_id: str, searches: list[str], limit: int = 20) -> list[dict]:
-    """Called by the worker on each saved search's schedule. Returns only new, unseen jobs."""
+async def scout_saved_searches(port, store, user_id: str, searches: list[str], limit: int = 20,
+                               known=None) -> list[dict]:
+    """Called by the worker on each saved search's schedule. Returns only new, unseen jobs.
+
+    `known(job_id) -> bool` says whether the job is still in the app's inbox. A job the store has
+    seen but the inbox has lost (e.g. an ephemeral SQLite disk wiped on restart while the store
+    lives in Postgres) is returned again, so the inbox can be rebuilt."""
     ns = ("users", user_id, "seen_jobs")
-    new = []
+    new, batch = [], set()
     for query in searches:
         for job in await port.search_jobs(query, limit):
             fp = fingerprint(job)
-            if await store.aget(ns, fp) is not None:
+            if fp in batch:
+                continue
+            batch.add(fp)
+            seen = await store.aget(ns, fp)
+            if seen is not None and (known is None or known(seen.value.get("job_id", job["job_id"]))):
                 continue
             await store.aput(ns, fp, {"job_id": job["job_id"]})
             new.append(job)

@@ -36,7 +36,8 @@ async def scout(body: ScoutIn, request: Request, user=Depends(current_user)):
     runner = svc.runner(user)
     queries = body.queries or runner.persona.get("saved_searches") or []
     port = runner._ctx("scout").marketplace("scout")
-    new = await scout_saved_searches(port, svc.store, user["id"], queries)
+    new = await scout_saved_searches(port, svc.store, user["id"], queries,
+                                    known=lambda jid: svc.db.one("SELECT 1 FROM jobs WHERE user_id=? AND job_id=?", (user["id"], jid)) is not None)
     runs = []
     for job in new:
         svc.db.upsert_job(user["id"], job, {}, "queued")

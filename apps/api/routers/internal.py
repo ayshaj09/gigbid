@@ -26,7 +26,8 @@ async def scout_all(request: Request, x_internal_token: str | None = Header(defa
         runner = svc.runner(user)
         port = runner._ctx("scout").marketplace("scout")
         try:
-            new = await scout_saved_searches(port, svc.store, user["id"], runner.persona.get("saved_searches") or [])
+            new = await scout_saved_searches(port, svc.store, user["id"], runner.persona.get("saved_searches") or [],
+                                                known=lambda jid, uid=user["id"]: svc.db.one("SELECT 1 FROM jobs WHERE user_id=? AND job_id=?", (uid, jid)) is not None)
         except Exception:  # noqa: BLE001 - one user's failure must not stop the others
             svc.marketplace_down_since = svc.marketplace_down_since or __import__("time").time()
             continue
